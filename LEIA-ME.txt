@@ -1,0 +1,28 @@
+FUTURE STRIKE   |   Multiplayer em rede local
+
+A edição portátil inclui a pasta runtime. Se baixou apenas o código do
+GitHub, instale antes o Node.js 22 ou superior com npm no anfitrião.
+
+1. Extraia a pasta completa. Em um computador do estúdio com Windows 64 bits
+   (Intel ou AMD), abra INICIAR-SERVIDOR.bat e mantenha a janela aberta.
+   Se o navegador não abrir sozinho, acesse http://localhost:27015
+
+2. Clique em CRIAR SALA. Para jogar só com pessoas, desative os bots.
+   Uma partida sem bots começa quando houver um jogador em cada equipe.
+
+3. Pressione Esc e escolha CONVIDAR EQUIPE. Compartilhe o endereço do PC
+   que está na rede do estúdio. Os colegas abrem esse link pelo navegador.
+   Também podem acessar o IP que aparece na janela do servidor e escolher
+   SALAS no menu. Use localhost somente no computador que roda o servidor.
+
+4. A loja abre com B nos 10 segundos iniciais. Aperte 2 para comprar o AR-41
+   e 4 para comprar colete. B fecha a loja. Mova-se com WASD, mire com o
+   botão direito, atire com o esquerdo e recarregue com R. Fique parado
+   e segure E para plantar em A ou B ou para desarmar junto à bomba.
+
+5. Use Tab para o placar e Esc para o menu. Ctrl+C no terminal encerra
+   o servidor para todos.
+
+O servidor é para rede local de confiança. As salas não têm senha.
+Se não conseguir conectar, confira o IPv4 da rede privada e a porta TCP
+27015. Consulte README.md para as regras, controles e solução de problemas.

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141515">
+<title>Future Strike</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="menu">
+  <div class="art"></div><div id="dust"></div>
+  <header>
+    <button class="logo" aria-label="Future Strike" data-tab="home"><svg viewBox="0 0 73 40" fill="currentColor"><path d="M13 3h31l-6 9H21L8 36H0zm8 14h15l-5 8H17zm27-14h25l-5 9H45L43 16h22L54 36H22l5-9h21l2-4H37Z"/></svg></button>
+    <nav>
+      <button data-tab="home" class="active">Jogar</button>
+      <button data-tab="rooms" class="net">Salas</button>
+      <button data-tab="arsenal">Arsenal</button>
+      <button data-tab="controls">Controles</button>
+    </nav>
+    <div class="spacer"></div>
+    <button id="who" title="Alterar apelido"><i data-i="user"></i><span id="nickname"></span><i data-i="edit"></i></button>
+    <div class="tools">
+      <button id="mute" title="Som" aria-label="Som"><i data-i="sound"></i></button>
+      <button id="config" title="Configurações" aria-label="Configurações"><i data-i="settings"></i></button>
+      <button id="fullscreen" title="Tela cheia" aria-label="Tela cheia"><i data-i="full"></i></button>
+    </div>
+  </header>
+  <main id="home" class="page">
+    <div class="hero">
+      <h1 aria-label="Future Strike"><svg viewBox="0 0 430 254" aria-hidden="true">
+        <filter id="ink" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".37" numOctaves="3" seed="5" result="rough"/><feColorMatrix type="matrix" in="rough" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 5 -3.27" result="grain"/><feComposite in="SourceGraphic" in2="grain" operator="out"/></filter>
+        <g transform="translate(36 0) skewX(-8)" filter="url(#ink)" font-family="Anton" font-size="135" font-weight="400" letter-spacing="1">
+          <text x="0" y="119" textLength="395" lengthAdjust="spacingAndGlyphs" fill="#f8f5e9">FUTURE</text>
+          <text x="0" y="249" textLength="395" lengthAdjust="spacingAndGlyphs" fill="#ff671d">STRIKE</text>
+        </g>
+      </svg></h1>
+      <div class="mode"><i data-i="target"></i>Sabotagem<span></span><i data-i="people"></i>5 × 5</div>
+      <button id="quick" class="action primary"><i data-i="play"></i>Jogar agora</button>
+      <button id="make" class="action ghost"><i data-i="plus"></i><span>Criar sala</span></button>
+    </div>
+    <div id="mapPicker">
+      <div class="mapShot" id="thumb"></div>
+      <div class="mapInfo"><span>Mapa selecionado</span><strong id="mapName">Porto Seco</strong></div>
+      <div class="cycle"><button aria-label="Mapa anterior" id="prev"><i data-i="left"></i></button><button id="next" aria-label="Próximo mapa"><i data-i="right"></i></button></div>
+    </div>
+  </main>
+  <main id="rooms" class="page secondary" hidden>
+    <div class="eyebrow">Multiplayer</div>
+    <div class="titleRow"><h2>Salas de jogo</h2><button class="primary" id="newRoom"><i data-i="plus"></i>Criar sala</button></div>
+    <div id="addresses"></div>
+    <div id="roomList"></div>
+    <div class="fine">A contagem mostra apenas os jogadores humanos. Com bots ativos, os novos jogadores assumem as vagas deles.</div>
+  </main>
+  <main id="arsenal" class="page secondary" hidden>
+    <div class="eyebrow">Equipamento</div><h2>Arsenal</h2>
+    <div class="armLayout">
+      <div id="armList"></div>
+      <div id="armDisplay"><div id="armVisual"></div><div class="armCaption"><div><p id="gunType"></p><h3 id="gunName"></h3></div><div id="stats"></div></div></div>
+    </div>
+  </main>
+  <main id="controls" class="page secondary" hidden>
+    <div class="eyebrow">Guia de campo</div><h2>Controles</h2>
+    <div id="guide"></div>
+  </main>
+  <footer><div id="status"><em></em><span id="connectText">Conectando</span></div><div id="ping"></div><div class="spacer"></div><div id="version">FUTURE STRIKE &nbsp; / &nbsp; V0.1.0</div></footer>
+</div>
+<section id="game" hidden>
+  <div id="display"></div><canvas id="hud"></canvas>
+  <div id="resume" hidden><div class="pausePanel">
+    <span class="eyebrow" id="playingRoom"></span><h2>Menu da partida</h2>
+    <p id="matchText"></p>
+    <button id="backGame" class="primary"><i data-i="play"></i>Voltar ao jogo</button>
+    <button id="invite" class="ghost net"><i data-i="link"></i>Convidar equipe</button>
+    <button id="how" class="ghost">Controles</button>
+    <button id="setGame" class="ghost">Configurações</button>
+    <button id="leave" class="flat">Sair da sala</button>
+  </div></div>
+</section>
+<div id="layer" hidden>
+  <section id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+    <button class="close" id="close" aria-label="Fechar"><i data-i="close"></i></button>
+    <div class="eyebrow">Future Strike</div><h2 id="dialogTitle"></h2>
+    <div id="content"></div>
+  </section>
+</div>
+<div id="notice" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

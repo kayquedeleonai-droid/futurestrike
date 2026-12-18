@@ -1,0 +1,22 @@
+{
+  "name": "futurestrike",
+  "version": "0.1.0",
+  "description": "Future Strike — FPS tático em equipe para redes locais",
+  "main": "server.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.js",
+    "treino": "node build-practice.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "ws": "8.23.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}
