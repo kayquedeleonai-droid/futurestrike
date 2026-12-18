@@ -8,9 +8,10 @@ import {sound} from './sound.js'
 const $=id=>document.getElementById(id)
 const all=q=>[...document.querySelectorAll(q)]
 const offline=location.protocol==='file:'||!!window.FUTURE_PRACTICE
-const art=window.FUTURE_MAPS||{porto:'porto.png',polar:'polar.png'}
-const cfg={name:'Operador '+(10+Math.floor(Math.random()*90)),volume:.64,sensitivity:2.2,fov:72,quality:1,map:'porto'}
+const art=window.FUTURE_MAPS||{fort:'fort.png',porto:'porto.png',polar:'polar.png'}
+const cfg={name:'Operador '+(10+Math.floor(Math.random()*90)),volume:.64,sensitivity:2.2,fov:90,gunFov:62,offset:0,height:0,angle:0,left:false,quality:1,map:'fort',edition:0,fourThree:false}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('future-strike-cfg')||'{}'))}catch{}
+if(cfg.edition!==2){cfg.map='fort';cfg.edition=2;cfg.fov=90}
 function save(){try{localStorage.setItem('future-strike-cfg',JSON.stringify(cfg))}catch{}}
 function safe(value){const t=document.createElement('span');t.textContent=value;return t.innerHTML}
 let noteTimer,tab='home',socket,online=false,rooms=[],links=[],pending=false,inviteSeen=false,ping
@@ -36,7 +37,7 @@ function switchTab(next){
   tab=next
   $('menu').classList.toggle('sub',tab!=='home')
   all('.page').forEach(el=>el.hidden=el.id!==tab)
-  all('nav button').forEach(el=>el.classList.toggle('active',el.dataset.tab===tab))
+  if(tab==='home')mark($('quick'))
   if(tab==='rooms'){send({t:'lobby'});listRooms()}
   if(tab==='arsenal')selectGun('rifle')
 }
@@ -48,25 +49,30 @@ function modal(title,body,wide=false){
 }
 function dismiss(){$('layer').hidden=true;$('content').replaceChildren()}
 const bindings=[
-  ['Mover','W A S D'],['Olhar','Mouse'],['Disparar','Clique esquerdo'],['Mirar','Clique direito'],
+  ['Mover','W A S D'],['Olhar','Mouse'],['Disparar','Clique esquerdo'],['Luneta da Lynx','Botão direito'],
   ['Pular','Espaço'],['Agachar','C ou Ctrl'],['Andar devagar','Shift'],['Recarregar','R'],
-  ['Arma primária, pistola e faca','1 2 3'],['Trocar arma','Q ou roda'],['Comprar na preparação','B e 1–4'],['Plantar ou desarmar','Segure E'],
-  ['Placar','Tab'],['Menu da partida','Esc']
+  ['Arma primária, pistola e faca','1 2 3'],['Trocar arma','Q ou roda'],['Comprar na preparação','B e 1–9'],['Plantar ou desarmar','Segure E'],
+  ['Alternar granadas','4'],['C4 ou soltar item','5 ou G'],['Rádio da equipe','Z e 1–4'],['Mapa ampliado','M'],['Placar','Tab'],['Menu da partida','Esc']
 ]
-const guide='<div class="guideGrid">'+bindings.map(([a,b])=>'<div class="bind">'+a+'<kbd>'+b+'</kbd></div>').join('')+'</div><div class="mission"><b>Ataque</b> &nbsp; Plante a bomba em A ou B. Fique parado e segure E por 2,5 segundos.<br><b>Defesa</b> &nbsp; Proteja os dois pontos. Após o plantio, aproxime-se da bomba e segure E por 4 segundos.<br>Vence a primeira equipe a ganhar cinco rodadas. Quem for eliminado volta na rodada seguinte.</div>'
+const guide='<div class="guideGrid">'+bindings.map(([a,b])=>'<div class="bind">'+a+'<kbd>'+b+'</kbd></div>').join('')+'</div><div class="mission"><b>TR</b> &nbsp; Leve a C4 até A ou B. Pare e segure E por 3 segundos ou selecione 5 e mantenha o botão esquerdo pressionado.<br><b>CT</b> &nbsp; Proteja os dois pontos. Segure E junto à bomba por 8 segundos ou 4 com o kit.<br>Vence a primeira equipe a ganhar cinco rodadas. Quem for eliminado volta na rodada seguinte.</div>'
 $('guide').innerHTML=guide
 $('how').onclick=()=>modal('Controles',guide,true)
 function settings(){
-  const sliders=[['volume','Volume',0,1,.01],['sensitivity','Sensibilidade do mouse',.3,6,.1],['fov','Campo de visão vertical',60,89,1]]
-  modal('Configurações',sliders.map(([k,label,min,max,step])=>'<label for="'+k+'">'+label+' &nbsp; <output id="'+k+'Value"></output></label><input type="range" id="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+cfg[k]+'">').join('')+
-    '<label for="quality">Resolução 3D</label><select id="quality"><option value="1">Nativa · 100%</option><option value="0.8">Equilibrada · 80%</option><option value="0.65">Desempenho · 65%</option></select><button id="done" class="primary">Concluir</button>')
+  const sliders=[['volume','Volume',0,1,.01],['sensitivity','Sensibilidade do mouse',.3,6,.1],['fov','Campo de visão (base 4∶3)',75,110,1],['gunFov','Campo de visão da arma',53,74,1],['angle','Ângulo da arma',-10,10,1],['offset','Posição lateral',-50,50,1],['height','Altura da arma',-45,35,1]]
+  modal('Opções','<div class="sliders">'+sliders.map(([k,label,min,max,step])=>'<label for="'+k+'">'+label+' &nbsp; <output id="'+k+'Value"></output></label><input type="range" id="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+cfg[k]+'">').join('')+
+    '</div><label for="quality">Resolução 3D</label><select id="quality"><option value="1">Nativa · 100%</option><option value="0.8">Equilibrada · 80%</option><option value="0.65">Desempenho · 65%</option></select><label class="checkbox"><input type="checkbox" id="aspect"> Enquadramento clássico 4∶3</label><label class="checkbox"><input type="checkbox" id="left"> Arma na mão esquerda</label><div class="menuBottom"><button id="classicReset" class="ghost">Restaurar câmera</button><button id="done" class="primary">Concluir</button></div>')
   for(const [k] of sliders){
-    const set=()=>{$(k+'Value').textContent=k==='volume'?Math.round(cfg[k]*100)+'%':cfg[k]+(k==='fov'?'°':'')}
+    const set=()=>{$(k+'Value').textContent=k==='volume'?Math.round(cfg[k]*100)+'%':cfg[k]+(['fov','gunFov','angle'].includes(k)?'°':'')}
     set()
     $(k).oninput=()=>{cfg[k]=+$(k).value;set();if(k==='volume')updateAudio();save()}
   }
   $('quality').value=cfg.quality
   $('quality').onchange=()=>{cfg.quality=+$('quality').value;save()}
+  $('aspect').checked=cfg.fourThree
+  $('aspect').onchange=()=>{cfg.fourThree=$('aspect').checked;save()}
+  $('left').checked=cfg.left
+  $('left').onchange=()=>{cfg.left=$('left').checked;save()}
+  $('classicReset').onclick=()=>{Object.assign(cfg,{fov:90,gunFov:62,angle:0,offset:0,height:0,left:false});save();settings()}
   $('done').onclick=dismiss
 }
 $('config').onclick=$('setGame').onclick=settings
@@ -87,12 +93,12 @@ $('fullscreen').onclick=async()=>{
 let oldVol=.64
 $('mute').onclick=()=>{if(cfg.volume>0){oldVol=cfg.volume;cfg.volume=0}else cfg.volume=oldVol;updateAudio();save()}
 function selectGun(id){
-  const labels={rifle:'Fuzil de assalto',sniper:'Fuzil de precisão',pistol:'Pistola',smg:'Submetralhadora',knife:'Corpo a corpo'}
+  const labels={rifle:'Fuzil de assalto · TR',carbine:'Carabina · CT',sniper:'Fuzil de precisão',pistol:'Pistola',smg:'Submetralhadora',shotgun:'Escopeta',knife:'Corpo a corpo',he:'Explosiva',flash:'Luz',smoke:'Fumaça',c4:'Objetivo · TR'}
   const w=WEAPONS[id]
   $('armList').innerHTML=Object.keys(labels).map(k=>'<button data-gun="'+k+'" class="'+(k===id?'sel':'')+'">'+WEAPONS[k].name+'</button>').join('')
   all('[data-gun]').forEach(b=>b.onclick=()=>selectGun(b.dataset.gun))
   $('gunName').textContent=w.name;$('gunType').textContent=labels[id]
-  $('stats').innerHTML=[['Custo',w.price?'$'+w.price:'Inicial'],['Dano',w.damage],['Munição',id==='knife'?'—':w.mag+' / '+w.reserve]].map(([a,b])=>'<span>'+a+'<strong>'+b+'</strong></span>').join('')
+  $('stats').innerHTML=[['Custo',w.price?'$'+w.price:'Inicial'],['Dano',id==='shotgun'?'8 × 21':id==='he'?'Área':w.damage||'—'],['Munição',!w.reserve?'—':w.mag+' / '+w.reserve]].map(([a,b])=>'<span>'+a+'<strong>'+b+'</strong></span>').join('')
   try{showroom($('armVisual'),id)}catch{note('Ative a aceleração de hardware e o WebGL 2 no navegador.')}
 }
 function status(label,on){
@@ -140,7 +146,7 @@ function setup(room=null){
   const prefix=room?'<p>'+safe(room.title)+' &nbsp; / &nbsp; '+maps[room.map].name+'</p>':
     (offline?'':'<label for="roomTitle">Nome da sala</label><input maxlength="28" id="roomTitle">')+
     '<label for="map">Mapa</label><select id="map">'+mapOptions+'</select>'
-  modal(title,prefix+'<div class="rowLabel">Equipe</div><div class="seg"><button data-team="auto" class="sel">Automática</button><button data-team="atk">Ataque</button><button data-team="def">Defesa</button></div>'+
+  modal(title,prefix+'<div class="rowLabel">Equipe</div><div class="seg"><button data-team="auto" class="sel">Automática</button><button data-team="atk">TR · Ataque</button><button data-team="def">CT · Defesa</button></div>'+
     (!room&&!offline?'<label class="checkbox"><input type="checkbox" id="bots" checked>Completar equipes com bots</label>':'')+
     '<button class="primary" id="enter">'+(room?'Entrar':offline?'Iniciar treino':'Criar e entrar')+'</button>')
   if(!room){$('map').value=cfg.map;if(!offline)$('roomTitle').value='Sala de '+cfg.name}
@@ -165,7 +171,7 @@ function leave(){
 function pingNow(){send({t:'ping',v:performance.now()})}
 function connect(){
   socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
-  socket.onopen=()=>{online=true;status('Servidor online',true);pingNow()}
+  socket.onopen=()=>{online=true;status('Conectado à LAN',true);pingNow()}
   socket.onmessage=event=>{
     const m=JSON.parse(event.data)
     if(m.t==='pong'){
@@ -181,6 +187,7 @@ function connect(){
         switchTab('rooms');if(r)setup(r);else note('Essa sala foi encerrada.')
       }
     }
+    if(m.t==='radio'&&game.active)game.receiveRadio(m.id,m.n)
     if(m.t==='joined'){pending=false;game.enter(m)}
     if(m.t==='s'&&game.active)game.update(m.s,m.e)
     if(m.t==='note'){if(pending){pending=false;if(document.pointerLockElement)document.exitPointerLock()}note(m.message)}
@@ -199,7 +206,20 @@ $('quick').onclick=()=>join({map:cfg.map,quick:true,team:'auto'})
 $('make').onclick=$('newRoom').onclick=()=>setup()
 $('leave').onclick=leave;$('invite').onclick=invite
 $('backGame').onclick=()=>game.resume()
-$('prev').onclick=$('next').onclick=()=>setMap(cfg.map==='porto'?'polar':'porto')
+function stepMap(by){
+  const ids=Object.keys(maps)
+  setMap(ids[(ids.indexOf(cfg.map)+by+ids.length)%ids.length])
+}
+$('prev').onclick=()=>stepMap(-1);$('next').onclick=()=>stepMap(1)
+$('mapOpen').onclick=()=>{
+  modal('Escolher mapa',Object.values(maps).map(m=>'<button class="mapRow" data-choice="'+m.id+'"><span class="mapShot"></span>'+m.name+'</button>').join(''))
+  all('.mapRow').forEach(b=>{
+    const id=b.dataset.choice
+    b.querySelector('span').style.backgroundImage='url("'+art[id]+'")'
+    b.classList.toggle('sel',id===cfg.map)
+    b.onclick=()=>{setMap(id);dismiss()}
+  })
+}
 $('close').onclick=dismiss
 $('layer').onclick=e=>{if(e.target===$('layer'))dismiss()}
 window.addEventListener('keydown',e=>{
@@ -213,17 +233,34 @@ document.addEventListener('pointerdown',e=>{
   sound.unlock()
   if(e.target.closest('button')&&!e.target.closest('#mute'))sound.click()
 },{capture:true})
-for(let i=0;i<21;i++){
-  const el=document.createElement('span')
-  el.className='spark'
-  el.style.cssText='left:'+Math.random()*92+'%;animation-duration:'+(7+Math.random()*11)+'s;animation-delay:-'+Math.random()*14+'s;width:'+(1+Math.random()*2)+'px;height:2px'
-  $('dust').append(el)
+const navButtons=all('#mainNav button')
+function mark(btn){
+  navButtons.forEach(b=>b.classList.toggle('selected',b===btn))
 }
+navButtons.forEach(b=>{
+  b.onmouseenter=()=>{mark(b);sound.hover()}
+  b.onfocus=()=>mark(b)
+})
+window.addEventListener('keydown',e=>{
+  if(!game.active&&tab==='home'&&$('layer').hidden){
+    if(['ArrowDown','ArrowUp'].includes(e.key)){
+      e.preventDefault()
+      const options=navButtons.filter(b=>b.offsetHeight)
+      const i=options.findIndex(b=>b.classList.contains('selected'))
+      const d=e.key==='ArrowDown'?1:-1
+      const b=options[(i+d+options.length)%options.length];b.focus();mark(b);sound.hover()
+    }else if(['ArrowLeft','ArrowRight'].includes(e.key)){
+      e.preventDefault();stepMap(e.key==='ArrowLeft'?-1:1)
+    }else if(e.key==='Enter'&&document.activeElement===document.body){
+      e.preventDefault();document.querySelector('#mainNav .selected')?.click()
+    }
+  }
+})
 if(offline){
   document.body.classList.add('offline');status('Treino offline',false)
-  $('make').querySelector('span').textContent='Ajustar treino'
+  $('make').querySelector('span').textContent='Configurar treino'
 }else{connect();setInterval(pingNow,2500)}
-setMap(maps[cfg.map]?cfg.map:'porto')
+setMap(maps[cfg.map]?cfg.map:'fort')
 $('nickname').textContent=cfg.name;updateAudio()
 let last=performance.now()
 function frame(ms){

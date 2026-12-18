@@ -1,6 +1,6 @@
 {
   "name": "futurestrike",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Future Strike — FPS tático em equipe para redes locais",
   "main": "server.js",
   "scripts": {

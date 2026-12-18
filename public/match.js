@@ -1,9 +1,9 @@
 import {maps} from './maps.js'
 import {Game} from './sim.js'
-import {move,WEAPONS} from './shared.js'
+import {move,WEAPONS,THROWABLES,radio} from './shared.js'
 import {sound} from './sound.js'
 import {drawHUD,shop} from './hud.js'
-import {drawScene,loadWorld,tracer} from './render.js'
+import {drawScene,loadWorld,tracer,clearRound,grenadeEvent} from './render.js'
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const $=id=>document.getElementById(id)
@@ -23,12 +23,12 @@ export class Match {
     this.local=practice
     this.id=info.id;this.room=info.room;this.map=maps[info.room.map]
     this.lockSince=performance.now();this.active=true;this.paused=false;this.s=this.me=this.pred=this.view=null;this.scale=1
-    this.flashes=new Map();this.steps={};this.feed=[]
+    this.flashes=new Map();this.steps={};this.feed=[];this.calls=[];this.blind=0;this.radio=false;this.lastGun='pistol'
     this.seq=this.acc=this.time=this.lastSend=this.hurt=this.hit=this.mx=this.my=this.blast=this.beep=0
     this.board=this.shop=false;this.clearInput()
     this.update(info.s,[])
     $('playingRoom').textContent=this.room.title
-    $('matchText').textContent=this.map.name+'  /  '+(this.me.team==='atk'?'Ataque':'Defesa')+(this.local?'  /  Treino pausado':'  /  A partida continua em rede')
+    $('matchText').textContent=this.map.name+'  /  '+(this.me.team==='atk'?'TR · Ataque':'CT · Defesa')+(this.local?'  /  Treino pausado':'  /  A partida continua em rede')
     $('resume').hidden=true;$('game').classList.remove('paused')
     $('menu').hidden=true;$('game').hidden=false
     this.transmit()
@@ -44,7 +44,17 @@ export class Match {
     if(document.pointerLockElement)document.exitPointerLock()
     $('resume').hidden=true;$('game').hidden=true;$('menu').hidden=false
   }
-  clearInput(){this.keys.clear();this.aim=this.fire=this.board=false}
+  receiveRadio(id,n){
+    const p=this.s.players.find(p=>p.id===id)
+    if(!p||p.team!==this.me.team||!radio[n])return
+    this.calls.unshift({id,t:p.name+'  (RÁDIO)  '+radio[n],until:this.time+4.5})
+    this.calls.length=Math.min(3,this.calls.length)
+    sound.radio()
+  }
+  available(){
+    return [this.me.primary,'pistol','knife',...THROWABLES.filter(k=>this.me.grenades?.[k]),this.me.c4?'c4':null].filter(Boolean)
+  }
+  clearInput(){this.radio=false;this.keys.clear();this.aim=this.fire=this.board=false}
   lock(){
     const el=$('display')
     if(document.pointerLockElement||!el.requestPointerLock)return
@@ -89,12 +99,12 @@ export class Match {
   }
   bought(id){
     sound.buy()
-    this.note((id==='armor'?'Colete':WEAPONS[id].name)+' equipado')
+    this.note((id==='armor'?'Colete':id==='kit'?'Kit de desarme':WEAPONS[id].name)+'  •  Compra concluída')
   }
   toggleShop(){
     if(!this.me.hp||!['buy','waiting'].includes(this.s.phase))return this.note('A loja abre no início de cada rodada.')
     this.shop=!this.shop;this.clearInput()
-    this.cursor={x:innerWidth/(2*this.scale),y:innerHeight/(2*this.scale)}
+    this.cursor={x:(this.W||innerWidth)/(2*this.scale),y:(this.H||innerHeight)/(2*this.scale)}
     this.transmit()
   }
   events(){
@@ -113,8 +123,18 @@ export class Match {
       if(key==='KeyB'){this.toggleShop();return}
       if(this.shop){
         const digit=Number(key.replace(/^(Digit|Numpad)/,''))
-        if(digit>=1&&digit<=4)this.action('buy',shop[digit-1])
+        if(digit>=1&&shop(this.me)[digit-1])this.action('buy',shop(this.me)[digit-1])
+        if(digit===0)this.toggleShop()
         return
+      }
+      if(key==='KeyZ'){this.radio=!this.radio;return}
+      if(this.radio&&/^(Digit|Numpad)[0-9]$/.test(key)){
+        const n=Number(key.slice(-1))-1
+        if(radio[n]){
+          if(this.local)this.receiveRadio(this.id,n)
+          else this.send({t:'radio',n})
+        }
+        this.radio=false;return
       }
       this.keys.add(key)
       if(key==='Tab')this.board=true
@@ -122,7 +142,20 @@ export class Match {
       if(key==='Digit1'&&this.me.primary)this.action('equip',this.me.primary)
       if(key==='Digit2')this.action('equip','pistol')
       if(key==='Digit3')this.action('equip','knife')
-      if(key==='KeyQ')this.action('equip',this.me.weapon===this.me.primary?'pistol':this.me.primary||'pistol')
+      if(key==='KeyG')this.action('drop')
+      if(key==='Digit4'){
+        const have=THROWABLES.filter(k=>this.me.grenades?.[k]>0)
+        if(!have.length)this.note('Sem granadas')
+        else this.action('equip',have[(have.indexOf(this.me.weapon)+1)%have.length])
+      }
+      if(key==='Digit5'){
+        if(this.me.c4)this.action('equip','c4')
+        else this.note(this.me.team==='def'?'CT  •  Segure E para desarmar':'Você não está com a C4')
+      }
+      if(key==='KeyQ'){
+        const id=this.available().includes(this.lastGun)&&this.me.weapon!==this.lastGun?this.lastGun:this.me.weapon==='pistol'?(this.me.primary||'knife'):'pistol'
+        this.action('equip',id)
+      }
       this.transmit()
     })
     window.addEventListener('keyup',e=>{
@@ -134,10 +167,10 @@ export class Match {
       if(!this.running)return
       if(this.shop){
         if(!document.pointerLockElement){
-          this.cursor={x:e.clientX/this.scale,y:e.clientY/this.scale}
+          const r=$('display').getBoundingClientRect();this.cursor={x:(e.clientX-r.left)/this.scale,y:(e.clientY-r.top)/this.scale}
         }else{
-          this.cursor.x=clamp(this.cursor.x+e.movementX/this.scale,0,innerWidth/this.scale)
-          this.cursor.y=clamp(this.cursor.y+e.movementY/this.scale,0,innerHeight/this.scale)
+          this.cursor.x=clamp(this.cursor.x+e.movementX/this.scale,0,this.W/this.scale)
+          this.cursor.y=clamp(this.cursor.y+e.movementY/this.scale,0,this.H/this.scale)
         }
         return
       }
@@ -153,7 +186,7 @@ export class Match {
       if(this.shop){
         const {x,y}=this.cursor
         const i=this.buyRects?.findIndex(([x0,y0,x1,y1])=>x>=x0&&x<=x1&&y>=y0&&y<=y1)
-        if(i>=0)this.action('buy',shop[i])
+        if(i>=0)this.action('buy',shop(this.me)[i])
         return
       }
       if(!document.pointerLockElement)this.lock()
@@ -163,7 +196,7 @@ export class Match {
         return
       }
       if(e.button===0)this.fire=true
-      if(e.button===2)this.aim=true
+      if(e.button===2&&this.me.weapon==='sniper')this.aim=true
       this.transmit()
     })
     window.addEventListener('mouseup',e=>{
@@ -174,7 +207,7 @@ export class Match {
     window.addEventListener('contextmenu',e=>{if(this.active)e.preventDefault()})
     window.addEventListener('wheel',e=>{
       if(!this.running||this.shop||!this.me.hp)return
-      const order=[this.me.primary,'pistol','knife'].filter(Boolean)
+      const order=this.available()
       this.action('equip',order[(order.indexOf(this.me.weapon)+Math.sign(e.deltaY)+order.length)%order.length])
     })
   }
@@ -185,10 +218,16 @@ export class Match {
     if(!me)return
     const spawn=!was||s.round!==was.round||(was.phase!=='buy'&&s.phase==='buy')||(old.hp===0&&me.hp)
     if(spawn){
+      clearRound();this.blind=0;this.calls=[];this.lastGun='pistol'
       this.yaw=me.yaw;this.pitch=me.pitch;this.pred={...me};this.feed=[]
       this.hurt=this.hit=0;this.follow=null;this.shop=false
       this.clearInput();this.flashes.clear();this.beep=0;this.steps={}
     }else{
+      if(me.weapon!==old.weapon&&me.hp){
+        sound.draw(me.weapon);this.aim=false;this.lastGun=old.weapon;this.changed=this.time
+      }
+      if(!old.progress&&me.progress&&me.team==='atk')sound.plant()
+      if(!old.c4&&me.c4)this.note('Você pegou a C4')
       if(me.reload>=0&&old.reload<0)sound.reload(me.weapon)
       if(me.hp<old.hp)this.hurt=1
       if(!me.hp||!['buy','waiting'].includes(s.phase))this.shop=false
@@ -214,22 +253,36 @@ export class Match {
         sound.shot(e.weapon,own?0:d,pan)
         this.flashes.set(e.id,1)
         if(own&&e.hit){this.hit=.19;this.head=e.head;sound.hit(e.head)}
-        tracer(e,own)
+        tracer(e,own,me)
+        if(own&&e.weapon!=='knife')sound.casing()
       }
       if(e.type==='kill'){
         const a=s.players.find(p=>p.id===e.id),b=s.players.find(p=>p.id===e.victim)
         if(!a||!b)continue
-        this.feed.unshift({killer:a.name,victim:b.name,t1:a.team,t2:b.team,gun:WEAPONS[e.weapon].name,head:e.head,own:e.id===this.id||e.victim===this.id,until:this.time+4})
+        this.feed.unshift({killer:a.name,victim:b.name,t1:a.team,t2:b.team,gun:e.weapon,head:e.head,own:e.id===this.id||e.victim===this.id,until:this.time+4})
         this.feed.length=Math.min(this.feed.length,5)
         if(e.id===this.id)sound.kill()
       }
+      if(e.type==='throw'){
+        this.flashes.set(e.id,1);grenadeEvent(e)
+      }
+      if(e.type==='detonate'){
+        grenadeEvent(e)
+        const [d,pan]=angles(this.view||me,e.x,e.z,this.yaw)
+        sound.shot(e.weapon,d,pan)
+      }
+      if(e.type==='blind'&&e.id===this.id)this.blind=Math.max(this.blind,e.duration)
       if(e.type==='explode'){this.blast=1;sound.explode()}
     }
   }
   frame(dt){
     if(!this.active||!this.me)return
     if(this.local&&this.paused)return
+    $('game').classList.toggle('classic',!!this.cfg.fourThree)
+    this.W=$('display').clientWidth;this.H=$('display').clientHeight
     this.time+=dt
+    this.blind=Math.max(0,this.blind-dt)
+    this.calls=this.calls.filter(x=>x.until>this.time)
     if(this.time-this.lastSend>.032)this.transmit()
     if(this.local){
       this.acc+=dt

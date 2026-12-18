@@ -4,7 +4,7 @@ import {readFileSync as read, writeFileSync as write, mkdirSync, readdirSync} fr
 const source=path=>read('public/'+path,'utf8')
 const uri=path=>'data:'+(path.endsWith('.woff2')?'font/woff2':'image/png')+';base64,'+read('public/'+path).toString('base64')
 const {outputFiles}=await build({entryPoints:['public/app.js'],bundle:true,write:false,format:'iife',target:'es2020',minify:true,legalComments:'inline'})
-const data=Object.fromEntries(['porto','polar'].map(id=>[id,uri(id+'.png')]))
+const data=Object.fromEntries(['fort','porto','polar'].map(id=>[id,uri(id+'.png')]))
 const css=source('style.css').replace(/url\(([^)]+)\)/g,(_,file)=>'url('+uri(file)+')')
 const code='window.FUTURE_PRACTICE=true;window.FUTURE_MAPS='+JSON.stringify(data)+';'+outputFiles[0].text
 const licenses=['vendor/three-LICENSE.txt',...readdirSync('public/fonts').filter(f=>f.endsWith('.txt')).map(f=>'fonts/'+f)]

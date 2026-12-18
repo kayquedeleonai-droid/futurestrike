@@ -1,4 +1,4 @@
-FUTURE STRIKE   |   Multiplayer em rede local
+FUTURE STRIKE 0.2   |   Multiplayer em rede local
 
 A edição portátil inclui a pasta runtime. Se baixou apenas o código do
 GitHub, instale antes o Node.js 22 ou superior com npm no anfitrião.
@@ -15,13 +15,20 @@ GitHub, instale antes o Node.js 22 ou superior com npm no anfitrião.
    Também podem acessar o IP que aparece na janela do servidor e escolher
    SALAS no menu. Use localhost somente no computador que roda o servidor.
 
-4. A loja abre com B nos 10 segundos iniciais. Aperte 2 para comprar o AR-41
-   e 4 para comprar colete. B fecha a loja. Mova-se com WASD, mire com o
-   botão direito, atire com o esquerdo e recarregue com R. Fique parado
-   e segure E para plantar em A ou B ou para desarmar junto à bomba.
+4. Durante a preparação, pressione B para comprar. Use 2 para o fuzil
+   do time, 4 para o colete e 6, 7 ou 8 para granadas HE, luz ou fumaça.
+   CT também pode usar 9 para o kit de desarme. B fecha a loja.
 
-5. Use Tab para o placar e Esc para o menu. Ctrl+C no terminal encerra
-   o servidor para todos.
+5. Mova-se com WASD, atire com o botão esquerdo e recarregue com R.
+   Segure o botão direito para usar a luneta da Lynx. Use 4 para escolher
+   uma granada, 5 para equipar a C4 e G para soltar a primária ou a C4.
+
+6. O TR que carrega a C4 deve parar em A ou B e segurar E por 3 segundos.
+   Se ele cair, outro TR pode pegar a C4. Após o plantio, os CT têm 30
+   segundos para desarmar. Perto da C4, segure E por 8 segundos ou 4 com kit.
+
+7. Segure Tab para o placar ou M para o mapa. Z abre o rádio de equipe.
+   Esc abre o menu. Ctrl+C no terminal encerra o servidor para todos.
 
 O servidor é para rede local de confiança. As salas não têm senha.
 Se não conseguir conectar, confira o IPv4 da rede privada e a porta TCP

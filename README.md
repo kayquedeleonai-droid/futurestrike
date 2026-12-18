@@ -1,8 +1,14 @@
-# Future Strike
+# Future Strike 0.2
 
 FPS 3D de sabotagem para dois times de até cinco jogadores. Jogue pelo navegador em uma rede local, com um servidor dedicado e bots opcionais. A primeira equipe a vencer cinco rodadas ganha a partida.
 
 ![Arte de abertura de Future Strike](public/cover.png)
+
+## Jogar sozinho
+
+Se recebeu o HTML de treino, baixe-o e abra o arquivo no Chrome ou Edge com WebGL 2. Clique em **Jogar agora** para uma partida com bots ou em **Configurar treino** para escolher TR ou CT e o mapa. O arquivo funciona sem internet. Para jogar com outras pessoas, use o servidor abaixo.
+
+Em **Opções**, ajuste a sensibilidade, a proporção 4:3, o campo de visão e a posição da arma. A configuração inicial usa FOV horizontal de 90° em 4:3 e amplia a visão lateral em telas largas. A câmera da arma tem FOV próprio.
 
 ## Jogar com o estúdio
 
@@ -35,31 +41,51 @@ No Windows, com Node.js e npm instalados, também é possível abrir **INICIAR-S
 
 ## Regras
 
-- O ataque vence ao detonar a bomba em A ou B ou ao eliminar a defesa. Qualquer atacante pode iniciar o plantio. Fique parado no círculo e segure **E** por 2,5 segundos.
-- A defesa vence ao impedir o plantio por 95 segundos, eliminar os atacantes antes do plantio ou desarmar a bomba. Após o plantio, são 30 segundos até a detonação. Para desarmar, pare a até 2,25 m da bomba e segure **E** por 4 segundos.
-- São 10 segundos de preparação por rodada. Abra a loja com **B** e compre com o mouse ou com as teclas **1 a 4**. Todos começam com $4200, pistola e faca. Sobreviventes mantêm o equipamento. Não há dano entre aliados.
-- Jogadores eliminados podem assistir aos aliados e alternar entre eles com o clique esquerdo. O retorno acontece na próxima rodada. A partida reinicia após a quinta vitória de um time.
+- **TR** vence ao detonar a C4 em A ou B ou ao eliminar os CT. Um TR recebe a C4 por rodada. Com ela, pare dentro do ponto e segure **E** por 3 segundos. Também pode equipá-la com **5** e segurar o botão esquerdo. Se o portador cair, outro TR pode recolher a C4 passando por cima dela.
+- **CT** vence se impedir o plantio por 95 segundos ou eliminar os TR antes do plantio. Com a C4 armada, a equipe tem 30 segundos até a detonação, mesmo que elimine todos os TR. Pare perto da C4 e segure **E** por 8 segundos. O kit reduz o tempo para 4 segundos.
+- **Compras** duram 10 segundos no início de cada rodada. Cada jogador começa a partida com $4200, pistola e faca. Quem sobrevive mantém o equipamento. Não há dano entre aliados.
+- **Espectador** pode acompanhar os aliados com o botão esquerdo. O retorno acontece na próxima rodada. A primeira equipe com cinco vitórias vence a partida.
+
+### Loja
+
+Pressione **B**, faça as compras por número ou com o mouse e feche a loja com **B** ou **0**.
+
+| Tecla na loja | Equipamento |
+| --- | --- |
+| 1 | Submetralhadora Viper |
+| 2 | Fuzil AR-41 dos TR ou carabina C-16 dos CT |
+| 3 | Rifle de precisão Lynx |
+| 4 | Colete |
+| 5 | Escopeta P-12 |
+| 6, 7, 8 | Granada HE, granada de luz, fumaça |
+| 9 | Kit de desarme dos CT |
+
+### Durante a rodada
 
 | Comando | Ação |
 | --- | --- |
 | W, A, S, D | Mover |
-| Mouse e botão esquerdo | Olhar e atirar |
-| Segurar botão direito | Mirar |
+| Mouse e botão esquerdo | Olhar e atirar, golpear ou lançar uma granada |
+| Segurar botão direito | Usar a luneta da Lynx |
 | Espaço, Shift, C ou Ctrl | Pular, andar devagar, agachar |
-| B e 1–4 | Abrir a loja e comprar |
 | 1, 2, 3 | Arma primária, pistola, faca |
-| Q ou roda do mouse | Trocar arma |
+| 4, 5 | Alternar granadas, equipar a C4 |
+| Q ou roda do mouse | Trocar de arma |
 | R | Recarregar |
+| G | Soltar a arma primária ou a C4 equipada |
 | Segurar E | Plantar ou desarmar |
-| Segurar Tab | Placar |
+| Z e 1–4 | Enviar uma mensagem de rádio à equipe |
+| Segurar M ou Tab | Ampliar o radar ou ver o placar |
 | Esc | Menu da partida, convite e saída |
+
+O recuo aumenta durante rajadas. Parar antes de disparar e agachar ajudam a agrupar os tiros. Para pegar outra arma primária do chão, solte a sua primeiro.
 
 ## Mapas
 
-| Porto Seco | Estação Polar |
-| --- | --- |
-| ![Ponto B no terminal de carga](public/porto.png) | ![Ponto A na base de radar](public/polar.png) |
-| Pátio de carga com guindastes, galpões e contêineres. | Base nevada com radar e corredores entre edifícios metálicos. |
+| Fortaleza do Sol | Porto Seco | Estação Polar |
+| --- | --- | --- |
+| ![Fortaleza do Sol](public/fort.png) | ![Terminal de carga](public/porto.png) | ![Base de radar](public/polar.png) |
+| Arcos de pedra, pátios e vielas sob o sol. | Guindastes, galpões e contêineres. | Base nevada com corredores entre edifícios metálicos. |
 
 ## Treino e desenvolvimento
 
@@ -76,8 +102,8 @@ O resultado fica em `dist/FutureStrike-Treino.html`. O multiplayer usa o endere�
 | Parte do projeto | Função |
 | --- | --- |
 | `server.js` | HTTP, WebSocket, salas e relógio da simulação |
-| `public/sim.js`, `public/shared.js` | Bots, regras, colisões, armas e cálculo de acertos no servidor |
-| `public/maps.js`, `public/world.js` | Geometria de colisão e cenários originais |
+| `public/sim.js`, `public/shared.js`, `public/throwables.js` | Bots, regras, colisões, armas e cálculo de acertos no servidor |
+| `public/maps.js`, `public/world.js`, `public/fort.js`, `public/fort-world.js` | Geometria de colisão e cenários originais |
 | `public/models.js`, `public/render.js` | Personagens, armas, animações e câmera |
 | `public/app.js`, `public/match.js`, `public/hud.js` | Menus, comandos, interface e cliente de rede |
 | `public/sound.js` | Efeitos sintetizados via Web Audio |
@@ -95,4 +121,4 @@ Este protótipo foi feito para uma rede local de confiança. Quem alcança o ser
 
 ### Componentes de terceiros
 
-Three.js r172 está em `public/vendor`. As fontes Anton, Barlow, Barlow Condensed e IBM Plex Mono estão em `public/fonts`. As licenças acompanham os arquivos. O servidor usa ws e o empacotador de treino usa esbuild. A distribuição portátil também inclui os avisos de licença do Node.js e de ws.
+Three.js r172 está em `public/vendor`. As fontes Anton, Barlow, Barlow Condensed, Saira Stencil e IBM Plex Mono estão em `public/fonts`. As licenças acompanham os arquivos. O servidor usa ws e o empacotador de treino usa esbuild. A distribuição portátil também inclui os avisos de licença do Node.js e de ws.

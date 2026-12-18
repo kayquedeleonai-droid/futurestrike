@@ -1,8 +1,9 @@
 // Authoritative match simulation. The LAN server and practice mode share this
 // implementation. Clients submit intent only; all hits and purchases resolve here.
-import { WEAPONS, move, eyeHeight } from './shared.js'
+import { WEAPONS, move, eyeHeight, recoil } from './shared.js'
+import { buyGrenade, toss, tickGrenades, grenadeState, smokeBlocked } from './throwables.js'
 
-const BUY = 10, LIVE = 95, PLANTED = 30, PLANT = 2.5, DISARM = 4
+const BUY = 10, LIVE = 95, PLANTED = 30, PLANT = 3, DISARM = 8
 const END = 4, MATCH = 8, GOAL = 5, SLOTS = 5
 const TEAMS = ['atk', 'def']
 const NICKS = ['Tuca', 'Caju', 'Onça', 'Faísca', 'Baiano', 'Lince', 'Gaia', 'Bento', 'Nina', 'Sombra']
@@ -14,7 +15,9 @@ const dist = (a,b) => Math.hypot(b.x-a.x, b.z-a.z)
 const turn = (from, to) => Math.atan2(Math.sin(to-from), Math.cos(to-from))
 const height = p => p.y + eyeHeight(p)
 const money = (p,amount) => { p.money=clamp(p.money+amount,0,16000) }
-const primary = w => w==='smg' || w==='rifle' || w==='sniper'
+const primary = w => w==='smg' || w==='rifle' || w==='sniper' || w==='carbine' || w==='shotgun'
+const grenade = w => w==='he' || w==='flash' || w==='smoke'
+const emptyPouch=()=>({he:0,flash:0,smoke:0})
 
 // Slab intersections. Returns distance along the ray, or limit on a miss.
 // Navigation casts use unit segments with a clearance margin and a fixed height.
@@ -134,6 +137,7 @@ function give(p,w) {
 }
 function equip(p,w) {
   if (w===p.weapon) return
+  if (p.using) { p.using=null; p.progress=0 }
   p.weapon=w
   p.reloadLeft=0
   p.cooldown=Math.max(p.cooldown,.19)
@@ -141,6 +145,7 @@ function equip(p,w) {
   p.trigger=false
 }
 function reload(p) {
+  if (p.weapon==='c4'||grenade(p.weapon)||p.progress) return
   const w=WEAPONS[p.weapon], ammo=p.stock[p.weapon]
   if (!p.reloadLeft && p.weapon!=='knife' && ammo.mag<w.mag && ammo.reserve>0) p.reloadLeft=w.reload
 }
@@ -151,24 +156,36 @@ function fresh(p) {
   p.armor=0
   p.primary=null
   p.stock={}
+  p.kit=false
+  p.grenades=emptyPouch()
 }
 function spawn(p,map,keep=false) {
   const pos=map.spawns[p.team][p.slot], yaw=p.team==='atk'?0:Math.PI
-  if (!keep) { p.primary=null; p.armor=0; p.stock={} }
+  if (!keep) { p.primary=null; p.armor=0; p.stock={}; p.kit=false; p.grenades=emptyPouch() }
   give(p,'pistol')
   give(p,'knife')
   if (p.primary) give(p,p.primary)
   Object.assign(p,{x:pos.x,z:pos.z,y:0,vx:0,vy:0,vz:0,speed:0,yaw,pitch:0,
     grounded:true,crouch:false,hp:100,weapon:p.primary||'pistol',reloadLeft:0,cooldown:0,burst:0,
-    trigger:false,press:false,leap:false,cmd:input(yaw),seq:0,silence:0,progress:0,using:null,brain:null})
+    trigger:false,press:false,leap:false,cmd:input(yaw),seq:0,silence:0,progress:0,using:null,brain:null,
+    c4:false,restore:null,throwLeft:0,waitRelease:false,blindUntil:0})
 }
 function purchase(p,w) {
+  if (grenade(w)) return buyGrenade(p,w)
   if (w==='armor') {
     if (p.armor>=100) return 'Seu colete já está completo.'
     if (p.money<650) return 'Saldo insuficiente.'
     p.armor=100
     money(p,-650)
+  } else if (w==='kit') {
+    if (p.team!=='def') return 'O kit de desarme é exclusivo dos CTs.'
+    if (p.kit) return 'Você já tem o kit de desarme.'
+    if (p.money<400) return 'Saldo insuficiente.'
+    p.kit=true
+    money(p,-400)
   } else if (primary(w)) {
+    if (w==='rifle' && p.team!=='atk') return 'O fuzil é exclusivo dos TRs.'
+    if (w==='carbine' && p.team!=='def') return 'A carabina é exclusiva dos CTs.'
     if (p.primary===w) return 'Você já tem essa arma.'
     const price=WEAPONS[w].price
     if (p.money<price) return 'Saldo insuficiente.'
@@ -180,8 +197,8 @@ function purchase(p,w) {
   return ''
 }
 
-function damage(p,v,head,w) {
-  let amount=WEAPONS[w].damage
+function damage(game,p,v,head,w,amount=WEAPONS[w].damage,owner=p?.id) {
+  if (!v.hp || !Number.isFinite(amount) || amount<=0 || (p && p!==v && p.team===v.team)) return
   if (head) amount*=4
   if (v.armor && w!=='knife') {
     const absorbed=Math.min(v.armor,amount*(w==='sniper'?.12:.25))
@@ -191,11 +208,17 @@ function damage(p,v,head,w) {
   v.hp=Math.max(0,v.hp-Math.round(amount))
   if (!v.hp) {
     v.deaths++
-    p.kills++
-    money(p,w==='knife'?900:300)
+    if (p && p!==v) {
+      p.kills++
+      money(p,w==='knife'?900:300)
+    }
+    game.dropGear(v,false)
     v.armor=0
-    v.reloadLeft=v.speed=v.progress=v.vx=v.vy=v.vz=0
+    v.kit=false
+    v.grenades=emptyPouch()
+    v.reloadLeft=v.speed=v.progress=v.vx=v.vy=v.vz=v.throwLeft=0
     v.using=null
+    game.events.push({type:'kill',id:owner,victim:v.id,weapon:w,head})
   }
 }
 
@@ -217,9 +240,83 @@ export class Game {
     this.score={atk:0,def:0}
     this.winner=null
     this.reason=''
-    this.bomb=null
-    this.planter=null
+    this.clearWorld()
     for (const p of this.players) { fresh(p); spawn(p,this.map) }
+  }
+  clearWorld() {
+    this.bomb=this.planter=this.drop=this.dropLock=null
+    this.weapons=[]
+    this.serial=0
+    this.projectiles=[]
+    this.smokes=[]
+  }
+  assignC4() {
+    if (this.drop || this.phase!=='buy') return
+    const tr=this.players.filter(p=>p.team==='atk'&&p.hp)
+    const current=tr.find(p=>p.c4)
+    const next=tr.find(p=>!p.bot)||tr[0]
+    if (!next || current===next || (current&&!current.bot)) return
+    if (current) this.disarmCarrier(current)
+    next.c4=true
+  }
+  disarmCarrier(p) {
+    p.c4=false
+    if (p.weapon==='c4') p.waitRelease=!!p.cmd.fire
+    if (p.weapon==='c4') equip(p,p.restore||p.primary||'pistol')
+    p.restore=null
+  }
+  // Find a reachable floor position, including when a carrier dies on
+  // top of low, jumpable cover. No toss can go through a wall.
+  landing(p,manual) {
+    const pos=(angle,d)=>({x:p.x-d*Math.sin(angle),y:0,z:p.z-d*Math.cos(angle)})
+    if (manual) for(let d=1.7;d>.4;d-=.25) {
+      const a=pos(p.yaw,d)
+      if(this.nav.open(p,a,.35)) return a
+    }
+    if (this.nav.open(p,p,.31)) return {x:p.x,y:0,z:p.z}
+    for(let d=.3;d<=4;d+=.3) for(let i=0;i<16;i++){
+      const a=pos(i*TAU/16,d)
+      if (this.nav.open(a,a,.38) &&
+        trace(this.nav.boxes,p.x,p.y+.3,p.z,a.x-p.x,0,a.z-p.z,1)>=1) return a
+    }
+    return {x:p.x,y:p.y,z:p.z}
+  }
+  dropGear(p,manual) {
+    if (p.c4 && (!manual||p.weapon==='c4')) {
+      this.drop=this.landing(p,manual)
+      this.dropLock=manual?{id:p.id,until:this.clock+1.2}:null
+      this.disarmCarrier(p)
+      if (manual) return ''
+    }
+    if (p.primary && (!manual||p.weapon===p.primary)) {
+      const weapon=p.primary
+      this.weapons.push({...this.landing(p,manual),weapon,id:++this.serial,
+        ...p.stock[weapon],owner:p.id,until:this.clock+1.2})
+      delete p.stock[weapon]
+      p.primary=null
+      if (p.weapon===weapon) equip(p,'pistol')
+      return ''
+    }
+    return manual?'Equipe a C4 ou a arma principal para soltá-la.':''
+  }
+  pickup(p) {
+    const close=item=>dist(item,p)<=1.05 && Math.abs(item.y-p.y)<1.2 && this.nav.open(p,item,0)
+    if (this.drop && p.team==='atk' && close(this.drop) &&
+        (this.dropLock?.id!==p.id || this.clock>=this.dropLock.until)) {
+      p.c4=true
+      this.drop=this.dropLock=null
+    }
+    if (p.primary || !this.weapons.length || p.throwLeft) return
+    const i=this.weapons.findIndex(w=>(w.owner!==p.id||this.clock>=w.until)&&close(w))
+    if (i<0) return
+    const [{weapon,mag,reserve}]=this.weapons.splice(i,1)
+    p.primary=weapon
+    p.stock[weapon]={mag,reserve}
+    if (!p.using && (p.weapon==='knife'||p.weapon==='pistol')) equip(p,weapon)
+  }
+  blastDamage(ownerId,victim,amount,weapon='he') {
+    const owner=this.players.find(p=>p.id===ownerId)
+    damage(this,owner,victim,false,weapon,amount,ownerId)
   }
   addBot(team,slot,old) {
     const i=slot+(team==='atk'?0:SLOTS)
@@ -255,6 +352,7 @@ export class Game {
     Object.assign(p,{id,name,bot:false,kills:0,deaths:0,seq:0,cmd:input(p.yaw),
       press:false,leap:false,trigger:false,brain:null,progress:0,using:null,silence:0})
     if (this.phase==='waiting' && this.ready()) this.begin()
+    else if (this.phase==='buy') this.assignC4()
     return true
   }
   remove(id) {
@@ -262,7 +360,9 @@ export class Game {
     if (i<0) return
     const [p]=this.players.splice(i,1)
     if (this.bots) this.addBot(p.team,p.slot,p)
+    else if (p.hp && (this.phase==='live'||this.phase==='planted')) this.dropGear(p,false)
     if (!this.ready()) this.reset()
+    else if (this.phase==='buy') this.assignC4()
   }
   ready() {
     return this.players.some(p=>!p.bot) && TEAMS.every(t=>this.players.some(p=>p.team===t))
@@ -272,20 +372,21 @@ export class Game {
     this.remaining=BUY
     this.winner=null
     this.reason=''
-    this.bomb=null
-    this.planter=null
+    this.clearWorld()
     this.main=Math.random()<.5?0:1
     this.events.push({type:'round'})
     for (const p of this.players) {
       spawn(p,this.map,p.hp>0)
       if (p.bot) {
         if (!p.primary) {
-          const w=p.slot===4?'sniper':Math.random()<.25?'smg':'rifle'
+          const w=p.slot===4?'sniper':Math.random()<.25?'smg':p.team==='atk'?'rifle':'carbine'
           if (purchase(p,w)) purchase(p,'smg')
         }
+        if (p.team==='def' && p.slot%2===0 && !p.kit) purchase(p,'kit')
         if (p.armor<50) purchase(p,'armor')
       }
     }
+    this.assignC4()
   }
   input(id,cmd) {
     const p=this.players.find(p=>p.id===id&&!p.bot)
@@ -302,26 +403,39 @@ export class Game {
     const p=this.players.find(q=>q.id===id&&!q.bot)
     if (!p || p.hp<=0) return 'Aguarde a próxima rodada.'
     if (this.phase==='end'||this.phase==='match') return 'Rodada encerrada.'
+    if (p.throwLeft>0) return ''
     if (type==='buy') {
       if (this.phase!=='buy' && this.phase!=='waiting') return 'Tempo de compra encerrado.'
       return purchase(p,value)
     }
+    if (type==='drop') {
+      if (this.phase==='waiting') return 'Aguarde o início da rodada.'
+      return this.dropGear(p,true)
+    }
     if (type==='reload') reload(p)
-    if (type==='equip' && (value==='knife'||value==='pistol'||(value&&value===p.primary))) equip(p,value)
+    if (type==='equip') {
+      if (value==='c4' && !p.c4) return 'Você não está com a C4.'
+      if (grenade(value) && !p.grenades[value]) return 'Você não tem essa granada.'
+      if (value==='knife'||value==='pistol'||value==='c4'||grenade(value)||(value&&value===p.primary)) {
+        p.restore=null
+        equip(p,value)
+      }
+    }
     return ''
   }
   sight(a,b) {
-    return trace(this.nav.boxes,a.x,height(a),a.z,b.x-a.x,height(b)-height(a),b.z-a.z,1)>=1
+    return this.clock>=(a.blindUntil||0) && !smokeBlocked(this,a,b) &&
+      trace(this.nav.boxes,a.x,height(a),a.z,b.x-a.x,height(b)-height(a),b.z-a.z,1)>=1
   }
   bot(p,dt) {
     const t=this.clock, bomb=this.bomb, attack=p.team==='atk'
     const brain=p.brain ||= {target:null,scan:0,fireAt:t,strafing:0,path:[],tactic:'',retry:0,stuck:t+.5}
     const cmd=input(p.yaw)
-    const available=w=>w&&(p.stock[w].mag||p.stock[w].reserve)
-    if (p.weapon==='knife'||!available(p.weapon)) {
+    const available=w=>w&&(p.stock[w]?.mag||p.stock[w]?.reserve)
+    if (!p.using && (p.weapon==='knife'||!available(p.weapon))) {
       equip(p,available(p.primary)?p.primary:available('pistol')?'pistol':'knife')
     }
-    const {mag}=p.stock[p.weapon]
+    const mag=p.stock[p.weapon]?.mag
     if (!mag || (mag<WEAPONS[p.weapon].mag*.4&&!brain.target)) reload(p)
     if (t>=brain.scan) {
       brain.scan=t+rnd(.12,.22)
@@ -342,7 +456,7 @@ export class Game {
       }
     }
     const e=brain.target
-    if (e && e.hp && !(p.progress>.4 && !attack) && this.sight(p,e)) {
+    if (e && e.hp && p.progress<.4 && this.sight(p,e)) {
       const dx=e.x-p.x,dz=e.z-p.z,d=Math.hypot(dx,dz)
       const yaw=Math.atan2(-dx,-dz)
       const pitch=Math.atan2(height(e)-height(p)-.32,d)
@@ -375,12 +489,14 @@ export class Game {
     // The scout has no information about the actual opponents' positions.
     const scout=!attack&&!bomb&&this.remaining<LIVE-24&&this.remaining>25&&
       p===this.players.find(q=>q.team==='def'&&q.hp&&q.bot)
-    const objective=bomb||(scout?this.map.spawns.atk[0]:site)
-    const push=bomb?!attack:attack
+    const recover=attack&&this.drop
+    const objective=recover||bomb||(scout?this.map.spawns.atk[0]:site)
+    const push=bomb?!attack:attack&&(recover||p.c4)
     const force=push && !covered
-    const tactic=scout?'scout':(bomb?'bomb':'site')+(force?'rush':'hold')
+    const tactic=recover?'recover':scout?'scout':(bomb?'bomb':'site')+(force?'rush':'hold')
     if (brain.tactic!==tactic || brain.retry<t) {
-      const goal=force?this.nav.near(objective,0,1.15):this.nav.near(objective,3,8)
+      const goal=recover?this.nav.near(objective,0,.4):
+        force?this.nav.near(objective,0,1.15):this.nav.near(objective,3,8)
       brain.path=this.nav.route(p,goal)
       brain.tactic=tactic
       brain.retry=t+rnd(4,7)
@@ -420,7 +536,7 @@ export class Game {
     if (!knife) p.stock[weapon].mag--
     p.cooldown=w.interval
     const x=p.x,y=height(p),z=p.z
-    let spread=w.spread*(p.crouch?.65:1)*(cmd.aim?.6:1)
+    let spread=w.spread*(p.crouch?.65:1)*(cmd.aim && weapon==='sniper'?.6:1)
     if (!knife) {
       spread+=p.speed*.0033 + (p.grounded?0:.055)
       if (weapon==='sniper'&&!cmd.aim) spread+=.043
@@ -431,39 +547,59 @@ export class Game {
         spread+=.002*p.burst
       }
     }
-    const angle=Math.random()*TAU,k=Math.sqrt(Math.random())*spread
-    const yaw=p.yaw+Math.cos(angle)*k
-    const pitch=p.pitch+Math.sin(angle)*k+(p.bot||knife?0:p.burst*.0017)
+    const [horizontal,vertical]=p.bot?[0,0]:recoil(weapon,p.burst,p.crouch)
     p.burst=Math.min(p.burst+1,8)
-    const dx=-Math.sin(yaw)*Math.cos(pitch),dy=Math.sin(pitch),dz=-Math.cos(yaw)*Math.cos(pitch)
-    let length=trace(this.nav.boxes,x,y,z,dx,dy,dz,w.range)
-    let victim=null,head=false
-    for (const q of this.players) {
-      if (!q.hp || q.team===p.team) continue
-      const hit=hitActor(q,x,y,z,dx,dy,dz,length,knife)
-      if (hit && hit.t<length) { victim=q; head=hit.head; length=hit.t }
+    // Trace all pellets against the same snapshot before applying damage.
+    // A single shot event prevents the client playing eight sounds.
+    const rays=[],hits=[]
+    const count=weapon==='shotgun'?8:1
+    for (let n=0;n<count;n++) {
+      const angle=Math.random()*TAU,k=Math.sqrt(Math.random())*spread
+      const yaw=p.yaw+Math.cos(angle)*k+horizontal
+      const pitch=p.pitch+Math.sin(angle)*k+vertical
+      const dx=-Math.sin(yaw)*Math.cos(pitch),dy=Math.sin(pitch),dz=-Math.cos(yaw)*Math.cos(pitch)
+      let length=trace(this.nav.boxes,x,y,z,dx,dy,dz,w.range)
+      let victim=null,head=false
+      for (const q of this.players) {
+        if (!q.hp || q.team===p.team) continue
+        const hit=hitActor(q,x,y,z,dx,dy,dz,length,knife)
+        if (hit && hit.t<length) { victim=q; head=hit.head; length=hit.t }
+      }
+      rays.push({tx:x+length*dx,ty:y+length*dy,tz:z+length*dz,hit:victim?.id??null,head})
+      if (victim) hits.push({victim,head})
     }
-    this.events.push({type:'shot',id:p.id,weapon,x,y,z,tx:x+length*dx,ty:y+length*dy,tz:z+length*dz,hit:victim?.id??null,head})
-    if (victim) {
-      damage(p,victim,head,weapon)
-      if (!victim.hp) this.events.push({type:'kill',id:p.id,victim:victim.id,weapon,head})
-    }
+    const index=Math.max(0,rays.findIndex(ray=>ray.hit))
+    const event={type:'shot',id:p.id,weapon,x,y,z,...rays.splice(index,1)[0]}
+    if (rays.length) event.pellets=rays
+    this.events.push(event)
+    for (const hit of hits) damage(this,p,hit.victim,hit.head,weapon)
   }
   interact(p) {
     if (!p.hp || !p.grounded || p.y>.05) return null
-    if (this.phase==='live' && p.team==='atk' && this.map.sites.some(s=>dist(s,p)<=s.r)) return 'plant'
+    if (this.phase==='live' && p.team==='atk' && p.c4 && this.map.sites.some(s=>dist(s,p)<=s.r)) return 'plant'
     if (this.phase==='planted' && p.team==='def' && dist(this.bomb,p)<=2.25 && this.nav.open(p,this.bomb,0)) return 'defuse'
     return null
   }
   use(p,action,dt) {
-    if (p.using!==action) { p.using=action; p.progress=0 }
+    if (p.using!==action) {
+      if (action==='plant' && p.weapon!=='c4') {
+        p.restore=p.weapon
+        equip(p,'c4')
+      } else if (p.using==='plant' && !action && p.restore) {
+        equip(p,p.restore)
+        p.restore=null
+      }
+      p.using=action
+      p.progress=0
+    }
     if (!action) return
     p.reloadLeft=0
-    p.progress+=dt/(action==='plant'?PLANT:DISARM)
+    p.progress+=dt/(action==='plant'?PLANT:p.kit?DISARM/2:DISARM)
     if (p.progress<1-1e-8) return
     for (const q of this.players) { q.progress=0; q.using=null }
     if (action==='plant') {
       const site=this.map.sites.find(s=>dist(s,p)<=s.r).name
+      this.disarmCarrier(p)
       this.bomb={site,x:p.x,z:p.z}
       this.planter=p.id
       this.phase='planted'
@@ -504,9 +640,14 @@ export class Game {
       this.remaining=LIVE
     }
     const freeze=this.phase==='buy'||this.phase==='waiting'
+    if (!freeze) tickGrenades(this,dt)
     for (const p of this.players) {
       if (!p.hp) continue
       p.cooldown=Math.max(0,p.cooldown-dt)
+      if (p.throwLeft && (p.throwLeft-=dt)<=1e-8) {
+        p.throwLeft=0
+        equip(p,p.primary||'pistol')
+      }
       p.burst=Math.max(0,p.burst-dt*4)
       if (p.reloadLeft>0) {
         p.reloadLeft=Math.max(0,p.reloadLeft-dt)
@@ -524,6 +665,7 @@ export class Game {
       }
       const cmd=p.bot && !freeze ? this.bot(p,dt) : p.cmd
       p.seq=cmd.seq
+      if (!cmd.fire) p.waitRelease=false
       const pressed=p.press || (cmd.fire&&!p.trigger)
       p.trigger=cmd.fire
       p.press=false
@@ -535,11 +677,19 @@ export class Game {
       }
       move(p,p.leap?{...cmd,jump:true}:cmd,this.map,dt)
       p.leap=false
-      const action=cmd.use&&!cmd.fire&&p.speed<.7?this.interact(p):null
+      this.pickup(p)
+      if (p.throwLeft>0) continue
+      const use=cmd.use&&!cmd.fire || (p.weapon==='c4'&&cmd.fire)
+      const action=use&&p.speed<.7?this.interact(p):null
       this.use(p,action,dt)
       if (this.winner) return
-      if (!action && !p.reloadLeft && !p.cooldown &&
-          (pressed || (cmd.fire && WEAPONS[p.weapon].auto))) this.shoot(p,cmd)
+      if (action || p.waitRelease || p.weapon==='c4' || p.cooldown || p.reloadLeft) continue
+      if (grenade(p.weapon)) {
+        if ((pressed||cmd.fire) && !toss(this,p)) {
+          p.throwLeft=.25
+          p.waitRelease=true
+        }
+      } else if (pressed || (cmd.fire && WEAPONS[p.weapon].auto)) this.shoot(p,cmd)
     }
     if (freeze) return
     const alive=team=>this.players.some(p=>p.team===team&&p.hp)
@@ -561,10 +711,13 @@ export class Game {
   state() {
     const {phase,remaining,round,score,winner,reason,bomb}=this
     const r=v=>Math.round(v*1000)/1000
-    return {phase,remaining:r(remaining),round,score:{...score},winner,reason,bomb,players:this.players.map(p=>{
+    const weapons=this.weapons.map(({id,x,y,z,weapon})=>({id,x:r(x),y:r(y),z:r(z),weapon}))
+    return {phase,remaining:r(remaining),round,score:{...score},winner,reason,
+      bomb:bomb&&{...bomb},drop:this.drop&&{...this.drop},
+      weapons,...grenadeState(this),players:this.players.map(p=>{
       const {id,name,team,bot,hp,armor,money,weapon,primary,crouch,grounded,kills,deaths,seq}=p
-      const {mag,reserve}=p.stock[weapon]
-      return {id,name,team,bot,x:r(p.x),y:r(p.y),z:r(p.z),vx:r(p.vx),vy:r(p.vy),vz:r(p.vz),
+      const {mag,reserve}=p.stock[weapon]||{mag:weapon==='c4'?1:(p.grenades[weapon]||0),reserve:0}
+      return {id,name,team,bot,c4:p.c4,kit:p.kit,burst:r(p.burst),grenades:{...p.grenades},x:r(p.x),y:r(p.y),z:r(p.z),vx:r(p.vx),vy:r(p.vy),vz:r(p.vz),
         yaw:r(p.yaw),pitch:r(p.pitch),hp,armor,money,weapon,primary,ammo:mag,reserve,
         reload:p.reloadLeft?r(1-p.reloadLeft/WEAPONS[weapon].reload):-1,speed:r(p.speed),crouch,
         grounded,kills,deaths,progress:r(p.progress),interact:this.interact(p),seq}

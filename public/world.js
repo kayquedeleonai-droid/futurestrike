@@ -1,3 +1,4 @@
+import {buildFort} from './fort-world.js'
 // The visual world is generated from the same boxes as the simulation.
 // One geometry batch per surface, one static directional shadow bake.
 import * as T from './vendor/three.module.min.js'
@@ -292,6 +293,7 @@ function batches(scene) {
 }
 
 export function buildWorld(scene,map) {
+  if(map.id==='fort')return buildFort(scene,map)
   const cold=map.id==='polar'
   const R=seeded(cold?8721:1717)
   const {triangles,finish}=batches(scene)

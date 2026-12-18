@@ -1,3 +1,4 @@
+import {fort} from './fort.js'
 // Meters. The center, X width and Z depth here define both the server's
 // physical world and the client's scenery. All boxes sit on the ground.
 function yard(id, name, width, depth, a, b) {
@@ -99,4 +100,4 @@ function estacaoPolar() {
   add('crate',22.5,-19.8,2,2,2)
   return map
 }
-export const maps = {porto:portoSeco(), polar:estacaoPolar()}
+export const maps = {fort,porto:portoSeco(), polar:estacaoPolar()}

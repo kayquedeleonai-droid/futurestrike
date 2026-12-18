@@ -36,7 +36,7 @@ async function fixture(t) {
 
 test('static assets are available, server files stay private', async t => {
   const {origin} = await fixture(t)
-  for(const path of ['/','/app.js','/vendor/three.module.min.js','/vendor/three.core.min.js','/fonts/anton-400.woff2','/cover.png']) {
+  for(const path of ['/','/app.js','/vendor/three.module.min.js','/vendor/three.core.min.js','/fonts/anton-400.woff2','/cover.png','/fort.png','/fort-world.js','/throwables.js','/fonts/stencil.woff2']) {
     const file=await fetch(origin+path,{method:'HEAD'})
     assert.equal(file.status,200,path)
   }
@@ -171,4 +171,35 @@ test('a sixth attacker can switch to defense, but an eleventh player cannot join
   clients[10].send({t:'lobby'})
   const listing = await clients[10].read('lobby')
   assert.equal(listing.rooms[0].count, 10)
+})
+
+test('fortress radio messages reach teammates only and respect cooldown', async t => {
+  const {client} = await fixture(t)
+  const [a,b,c] = await Promise.all([client(),client(),client()])
+  a.send({t:'join',team:'atk',name:'Azul',map:'fort',bots:false})
+  const {id, room} = await a.read('joined')
+  assert.equal(room.map,'fort')
+  b.send({t:'join',id:room.id,team:'def',name:'Verde'})
+  await b.read('joined')
+  c.send({t:'join',id:room.id,team:'atk',name:'Rosa'})
+  await c.read('joined')
+  const collect = peer => {
+    const list = []
+    peer.ws.on('message', bytes => {
+      const m = JSON.parse(bytes.toString())
+      if(m.t==='radio') list.push(m)
+    })
+    return list
+  }
+  const enemy=collect(b), ally=collect(c)
+  a.send({t:'radio',n:99})
+  a.send({t:'radio',n:0})
+  a.send({t:'radio',n:3})
+  // Confirm processing and delivery on all three sockets without a fixed delay.
+  for(const peer of [a,b,c]){
+    peer.send({t:'ping',v:17})
+    await peer.read('pong',m=>m.v===17)
+  }
+  assert.deepEqual(ally,[{t:'radio',id,n:0}])
+  assert.deepEqual(enemy,[])
 })

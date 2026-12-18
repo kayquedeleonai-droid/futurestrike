@@ -72,11 +72,72 @@ function render(seconds, draw) {
 const guns = {
   pistol:[115, 880, .92, .041, .72],
   smg:   [133, 630, .72, .033, .56],
-  rifle: [ 92, 510, 1.15,.055, .8],
+  rifle: [ 92, 510, 1.02,.052, .82],
+  carbine:[141,760,.77,.039,.47],
+  shotgun:[75,405,1.47,.36,.96],
   sniper:[ 64, 365, 1.95,.46, 1.0]
 }
+
+function pump({noise,metal,tone}, at, duration) {
+  const end = at+duration*.68
+  noise(at,duration*.53,290,4300,.69,.012)
+  metal(at+.025,620,.77)
+  metal(at+.063,1170,.35)
+  noise(end-.045,.12,510,5700,.58,.034)
+  metal(end,411,1.1)
+  tone(end,.08,210,115,.57)
+  metal(end+.019,810,.76)
+}
+
 function gun(id) {
   const [hz,mid,d,slide] = guns[id]
+  if (id === 'carbine') {
+    // A short air puff, resonant knock and distinct moving action.
+    return render(.35, ({noise,tone,metal,echo}) => {
+      noise(0,.072,430,2800,.78)
+      noise(.003,.112,170,mid,1.06,.003)
+      tone(.002,.083,542,hz,.89)
+      tone(.015,.092,221,108,.68)
+      noise(.016,.184,160,1140,.26,.005)
+      echo(.054,.14,1170)
+      metal(slide,928,.57)
+      metal(slide+.022,545,.4)
+    })
+  }
+  if (id === 'shotgun') {
+    const cycle = WEAPONS.shotgun.interval
+    return render(Math.max(1.05,cycle), layers => {
+      const {noise,tone,echo} = layers
+      noise(0,.068,760,9650,1.64)
+      noise(.001,.197,190,2200,1.41)
+      noise(.004,.27,73,mid,1.9)
+      tone(.001,.213,288,hz,1.16)
+      tone(.009,.235,117,57,.73)
+      noise(.031,.68,60,1250,.61,.011)
+      echo(.069,.31,2400)
+      echo(.135,.19,1560)
+      echo(.213,.12,650)
+      pump(layers,cycle*.41,cycle*.43)
+    })
+  }
+  if (id === 'rifle') {
+    // Strong, close midrange bark and a hard, short slap off the yard walls.
+    return render(.56, ({noise,tone,metal,echo}) => {
+      noise(0,.022,1450,8000,1.72,.0001)
+      noise(.001,.095,490,4240,1.44)
+      noise(.005,.122,125,940,1.42)
+      tone(0,.051,790,324,.79)
+      tone(.003,.138,298,hz,1.08)
+      tone(.006,.15,183,72,.56)
+      noise(.014,.29,130,1830,.52,.009)
+      noise(.055,.46,90,620,.25,.016)
+      echo(.038,.31,3400)
+      echo(.096,.16,1440)
+      echo(.149,.11,840)
+      metal(slide,681,.52)
+      metal(slide+.021,420,.35)
+    })
+  }
   return render(d*.62+.14, ({noise,tone,metal,echo}) => {
     noise(0,.025*d,1900,10900,1.55,.00008)
     noise(.001,.105*d,240,5500,1.03)
@@ -97,6 +158,37 @@ function gun(id) {
     }
   })
 }
+
+const grenadeSounds = {
+  he: () => render(1.55, ({tone,noise,echo,metal}) => {
+    noise(0,.089,420,9360,1.96)
+    noise(.004,.34,90,1850,1.56)
+    tone(.001,.38,229,56,1.44)
+    noise(.015,.82,36,302,1.87,.018)
+    noise(.097,1.32,76,1120,.58,.02)
+    echo(.076,.3,1950)
+    echo(.173,.19,950)
+    for (let i=0;i<13;i++) metal(random(.13,.81),random(610,2400),random(.03,.18))
+  }),
+  flash: () => render(1.43, ({noise,tone,echo}) => {
+    noise(0,.027,1800,10300,1.71)
+    noise(.001,.097,370,6100,1.26)
+    tone(.001,.066,712,238,1.02)
+    echo(.048,.2,2710)
+    echo(.106,.12,1860)
+    // Keep the high ringing tail quiet and short.
+    tone(.041,1.36,2690,2610,.088,.03)
+    noise(.054,1.21,810,3100,.215,.049)
+  }),
+  smoke: () => render(3.08, ({noise,metal}) => {
+    metal(0,690,.82)
+    noise(.004,.205,220,1310,.75)
+    noise(.025,.68,850,8400,.5,.026)
+    noise(.047,2.97,1050,6900,.8,.26)
+    noise(.113,2.93,160,1420,.49,.31)
+    noise(.68,2.38,550,4790,.32,.22)
+  })
+}
 function foot() {
   return render(.23, ({noise,tone}) => {
     tone(.005,.105,148,65,.58,.004)
@@ -108,7 +200,20 @@ function foot() {
 }
 function magazine(id) {
   const d = WEAPONS[id].reload
-  return render(d, ({noise,metal,tone}) => {
+  return render(d, layers => {
+    const {noise,metal,tone} = layers
+    if (id==='shotgun') {
+      const count = WEAPONS.shotgun.mag
+      for (let i=0;i<count;i++) {
+        const at = d*(.04+i*.69/count)
+        noise(at,.128,380,3500,.47,.014)
+        metal(at+.046,random(720,820),.56)
+        tone(at+.073,.098,273,116,.43)
+        metal(at+.098,random(380,441),.47)
+      }
+      pump(layers,d*.773,d*.216)
+      return
+    }
     const f = guns[id][1]
     metal(.04*d,f*1.84,.63)
     metal(.12*d,f*.7,.5)
@@ -194,6 +299,11 @@ export const sound = {
   },
   shot(weapon,dist=0,pan=0) {
     const far = dist > 0
+    if (Object.hasOwn(grenadeSounds,weapon)) {
+      const volume = weapon==='he' ? 1.02 : weapon==='flash' ? .67 : .47
+      play('grenade:'+weapon,grenadeSounds[weapon],volume/(1+dist*.061),random(.98,1.025),dist,pan)
+      return
+    }
     if (!far && activeReload) activeReload.stop()
     const mix = far ? .65 / (1 + dist*.064) : 1
     if (weapon === 'knife') {
@@ -214,6 +324,46 @@ export const sound = {
     if (!Object.hasOwn(guns,weapon)) return
     if (activeReload) activeReload.stop()
     activeReload = play('reload:'+weapon,()=>magazine(weapon),.41)
+  },
+  draw(weapon) {
+    if (activeReload) activeReload.stop()
+    const grenade = Object.hasOwn(grenadeSounds,weapon)
+    if (!grenade && weapon!=='knife' && weapon!=='c4' && !Object.hasOwn(guns,weapon)) return
+    play('draw:'+(grenade?'pin':weapon),()=>render(.39,({noise,tone,metal})=>{
+      noise(0,.235,275,2100,.47,.019)
+      if (grenade) {
+        metal(.035,1670,.45)
+        noise(.069,.128,1510,7880,.36,.012)
+        metal(.123,2320,.69)
+        metal(.186,1850,.24)
+      } else if (weapon==='c4') {
+        metal(.09,367,.58)
+        tone(.153,.13,958,958,.48)
+      } else if (weapon==='knife') {
+        noise(.018,.286,960,7850,.74,.048)
+        tone(.071,.21,1850,2180,.27,.019)
+        tone(.08,.26,2950,2890,.16,.027)
+      } else {
+        const hz = guns[weapon][1]
+        metal(.051,hz*1.43,.58)
+        noise(.073,.102,540,4380,.49,.023)
+        metal(.147,hz,.87)
+        tone(.15,.1,250,115,.47)
+        metal(.169,hz*.84,.46)
+      }
+    }),.29,random(.96,1.04))
+  },
+  plant() {
+    play('keypad',()=>render(1.33,({noise,tone,metal})=>{
+      metal(.012,454,.7)
+      const keys = [853,974,1144,853,974,1320]
+      keys.forEach((hz,i)=>{
+        const at=.168+i*.184
+        noise(at,.034,350,3100,.43)
+        tone(at+.009,.148,hz,hz,.63,.003)
+        tone(at+.009,.139,696,696,.28,.003)
+      })
+    }),.27)
   },
   hit(head=false) {
     play(head?'crit':'hit',()=>render(.16,({noise,metal,tone}) => {
@@ -240,6 +390,19 @@ export const sound = {
     }),1.12)
   },
   buy() { chime([988,1480],.055,.12,.18) },
+  hover() { play('hover',()=>render(.045,({metal,tone})=>{metal(0,1275,.48);tone(.002,.04,800,500,.3)}),.105) },
+  radio() {
+    play('radio',()=>render(.29,({noise,tone})=>{
+      noise(0,.12,480,4200,.31)
+      tone(.026,.085,1150,1120,.46)
+      noise(.094,.19,380,5500,.27)
+    }),.32)
+  },
+  casing() {
+    play('casing',()=>render(.78,({metal})=>{
+      metal(.32,3030,.58);metal(.47,2560,.28);metal(.55,3080,.11)
+    }),.19,random(.78,1.2))
+  },
   click() { play('tap',()=>render(.057,({metal})=>metal(0,878,1)),.13,random(.92,1.04)) },
   round(win) { chime(win?[330,494,659,988]:[392,330,247,196],.128,.58,.26) },
   start() { chime([440,660],.12,.33,.22) }

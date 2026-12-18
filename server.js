@@ -8,6 +8,7 @@ import {spawn} from 'node:child_process'
 import {WebSocketServer} from 'ws'
 import {maps} from './public/maps.js'
 import {Game} from './public/sim.js'
+import {radio} from './public/shared.js'
 
 const TYPES={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css',woff2:'font/woff2',png:'image/png',svg:'image/svg+xml',txt:'text/plain; charset=utf-8'}
 const addresses=port=>Object.values(networkInterfaces()).flat().filter(i=>i.family==='IPv4'&&!i.internal).map(i=>'http://'+i.address+':'+port)
@@ -98,7 +99,16 @@ export async function startServer(port=27015,host='0.0.0.0'){
       if(!ws.room)return
       const g=ws.room.game
       if(m.t==='i')g.input(ws.id,m)
-      if(m.t==='a'&&['buy','equip','reload'].includes(m.type)){
+      if(m.t==='radio' && Number.isInteger(m.n) && radio[m.n] && (!ws.sent||Date.now()-ws.sent>1200)){
+        const speaker=g.players.find(p=>p.id===ws.id)
+        if(!speaker?.hp)return
+        ws.sent=Date.now()
+        for(const peer of ws.room.clients){
+          if(g.players.find(p=>p.id===peer.id)?.team===speaker.team)
+            send(peer,{t:'radio',id:ws.id,n:m.n})
+        }
+      }
+      if(m.t==='a'&&['buy','equip','reload','drop'].includes(m.type)){
         const err=g.action(ws.id,m.type,typeof m.value==='string'?m.value:'')
         if(err)note(ws,err)
         else if(m.type==='buy')send(ws,{t:'bought',value:m.value})
